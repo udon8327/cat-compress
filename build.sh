@@ -37,7 +37,7 @@ PLIST
 echo "編譯中…"
 xcrun swiftc -O -swift-version 5 -parse-as-library \
   -target "$(uname -m)-apple-macos11.0" \
-  Core.swift Images.swift LiveMovie.swift Library.swift App.swift ImagesView.swift LibraryView.swift RunningCat.swift -o "$APP/Contents/MacOS/CatCompress"
+  Core.swift Images.swift LiveMovie.swift Library.swift MarqueeGrid.swift AssetDetail.swift App.swift ImagesView.swift LibraryView.swift RunningCat.swift -o "$APP/Contents/MacOS/CatCompress"
 codesign --force --sign - "$APP"
 
 echo "製作安裝檔…"
