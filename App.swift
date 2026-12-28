@@ -402,16 +402,38 @@ enum AppTab: String, CaseIterable, Identifiable {
     var symbol: String { self == .video ? "film" : "photo" }
 }
 
+enum AppMode: String, CaseIterable, Identifiable {
+    case files, library
+    var id: String { rawValue }
+    var label: String { self == .files ? "檔案壓縮" : "照片圖庫" }
+}
+
 final class AppState: ObservableObject {
+    @Published var mode: AppMode { didSet { UserDefaults.standard.set(mode.rawValue, forKey: "mode") } }
+    @Published var libraryTab: AppTab { didSet { UserDefaults.standard.set(libraryTab.rawValue, forKey: "library.tab") } }
     @Published var tab: AppTab { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "tab") } }
     @Published var isDropTarget = false
     let videos = Model()
     let images = ImageModel()
+    let libraryVideos = LibraryModel(isVideo: true)
+    let libraryImages = LibraryModel(isVideo: false)
 
-    init() { tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .video }
+    init() {
+        let d = UserDefaults.standard
+        mode = AppMode(rawValue: d.string(forKey: "mode") ?? "") ?? .files
+        tab = AppTab(rawValue: d.string(forKey: "tab") ?? "") ?? .video
+        libraryTab = AppTab(rawValue: d.string(forKey: "library.tab") ?? "") ?? .image
+    }
+
+    /// 目前模式的分頁；兩個模式各自記住
+    var currentTab: AppTab {
+        get { mode == .files ? tab : libraryTab }
+        set { if mode == .files { tab = newValue } else { libraryTab = newValue } }
+    }
 
     /// 等所有拖入的檔案都讀到路徑後，再一次加入目前的分頁
     func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard mode == .files else { return false }
         let group = DispatchGroup()
         let lock = NSLock()
         var urls: [URL] = []
@@ -440,19 +462,33 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Picker("", selection: $state.mode) {
+                ForEach(AppMode.allCases) { Text($0.label).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(SegmentedPickerStyle())
+            .frame(maxWidth: 320)
+            .padding(.top, 10)
             HStack(spacing: 10) {
                 ForEach(AppTab.allCases) { tab in tabButton(tab) }
             }
             .padding(10)
             Divider()
             Group {
-                if state.tab == .video { VideosTab(model: state.videos) } else { ImagesTab(model: state.images) }
+                if state.mode == .library {
+                    LibraryTab(model: state.libraryTab == .video ? state.libraryVideos : state.libraryImages)
+                        .id(state.libraryTab)
+                } else if state.tab == .video {
+                    VideosTab(model: state.videos)
+                } else {
+                    ImagesTab(model: state.images)
+                }
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(Color.accentColor, lineWidth: 3)
                     .padding(4)
-                    .opacity(state.isDropTarget ? 1 : 0)
+                    .opacity(state.isDropTarget && state.mode == .files ? 1 : 0)
                     .allowsHitTesting(false)
             )
         }
@@ -461,8 +497,8 @@ struct RootView: View {
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
-        let selected = state.tab == tab
-        return Button { state.tab = tab } label: {
+        let selected = state.currentTab == tab
+        return Button { state.currentTab = tab } label: {
             HStack(spacing: 8) {
                 Image(systemName: tab.symbol)
                 Text(tab.label)
@@ -792,6 +828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     let state = AppState()
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        try? FileManager.default.removeItem(at: LibraryPipeline.tempRoot)   // 上次異常結束留下的暫存檔
     }
     /// app 在前景時也顯示通知
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -802,6 +839,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationWillTerminate(_ notification: Notification) {
         state.videos.cancel()
         state.images.cancel()
+        state.libraryVideos.cancel()
+        state.libraryImages.cancel()
     }
 }
 

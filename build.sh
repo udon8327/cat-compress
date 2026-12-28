@@ -29,13 +29,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDevelopmentRegion</key><string>zh_TW</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSPhotoLibraryUsageDescription</key><string>讀取你選擇的照片和影片，壓縮後寫回圖庫。舊檔只有在你確認後才會刪除。</string>
+  <key>NSPhotoLibraryAddUsageDescription</key><string>把壓縮後的照片和影片寫回圖庫。</string>
 </dict></plist>
 PLIST
 
 echo "編譯中…"
 xcrun swiftc -O -swift-version 5 -parse-as-library \
   -target "$(uname -m)-apple-macos11.0" \
-  Core.swift Images.swift App.swift ImagesView.swift RunningCat.swift -o "$APP/Contents/MacOS/CatCompress"
+  Core.swift Images.swift LiveMovie.swift Library.swift App.swift ImagesView.swift LibraryView.swift RunningCat.swift -o "$APP/Contents/MacOS/CatCompress"
 codesign --force --sign - "$APP"
 
 echo "製作安裝檔…"
