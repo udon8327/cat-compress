@@ -45,7 +45,7 @@ struct MarqueeGrid<Cell: View>: View {
     @State private var start: CGPoint?
     @State private var box: CGRect?
     @StateObject private var scroller = EdgeScroller()
-    private let padding: CGFloat = 20   // 留白也能起拖，太窄會不好抓
+    private let padding: CGFloat = 10
 
     var body: some View {
         GeometryReader { area in
