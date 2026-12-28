@@ -849,7 +849,7 @@ struct CatCompressApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
 
     var body: some Scene {
-        WindowGroup("貓貓壓縮器") {
+        WindowGroup("貓咪壓縮機") {
             RootView(state: delegate.state)
         }
         .commands { CommandGroup(replacing: .newItem) {} }

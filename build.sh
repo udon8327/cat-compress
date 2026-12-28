@@ -11,7 +11,7 @@ for tool in ffmpeg exiftool; do
   command -v "$tool" >/dev/null || echo "提醒：還沒安裝 $tool，請執行 brew install ffmpeg exiftool"
 done
 
-APP="build/貓貓壓縮器.app"
+APP="build/貓咪壓縮機.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp AppIcon.icns RunCat.png "$APP/Contents/Resources/"
@@ -22,7 +22,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>CatCompress</string>
   <key>CFBundleIdentifier</key><string>local.videoshrink</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleName</key><string>貓貓壓縮器</string>
+  <key>CFBundleName</key><string>貓咪壓縮機</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.7</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -42,12 +42,12 @@ codesign --force --sign - "$APP"
 
 echo "製作安裝檔…"
 STAGE="build/dmg"
-DMG="貓貓壓縮器.dmg"
+DMG="貓咪壓縮機.dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "貓貓壓縮器" -srcfolder "$STAGE" -format UDZO -ov "$DMG" >/dev/null
+hdiutil create -volname "貓咪壓縮機" -srcfolder "$STAGE" -format UDZO -ov "$DMG" >/dev/null
 rm -rf build
 
 echo "完成！安裝檔：$(pwd)/$DMG"
