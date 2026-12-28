@@ -627,12 +627,20 @@ struct LibraryBrowser: View {
         }
     }
 
+    /// 不同檔案夾裡可能有同名相簿，加上項目數才分得出來
+    private func albumLabel(_ album: PHAssetCollection) -> String {
+        let title = album.localizedTitle ?? "未命名"
+        let isRepeated = albums.filter { $0.localizedTitle == album.localizedTitle }.count > 1
+        guard isRepeated, album.estimatedAssetCount != NSNotFound else { return title }
+        return "\(title)（\(album.estimatedAssetCount) 個項目）"
+    }
+
     private var filters: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Picker("相簿", selection: $model.browse.albumID) {
                     Text("所有\(model.isVideo ? "影片" : "照片")").tag("")
-                    ForEach(albums, id: \.localIdentifier) { Text($0.localizedTitle ?? "未命名").tag($0.localIdentifier) }
+                    ForEach(albums, id: \.localIdentifier) { Text(albumLabel($0)).tag($0.localIdentifier) }
                 }
                 .frame(maxWidth: 230)
                 if !model.isVideo {
@@ -725,7 +733,9 @@ struct LibraryBrowser: View {
 
     private func reload() {
         let list = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        // 共享相簿裡的是另一份副本，不能壓縮寫回，列出來只會跟同名的一般相簿混淆
         albums = (0..<list.count).map { list.object(at: $0) }
+            .filter { $0.assetCollectionSubtype != .albumCloudShared }
             .sorted { ($0.localizedTitle ?? "").localizedStandardCompare($1.localizedTitle ?? "") == .orderedAscending }
         let options = model.browse.options(isVideo: model.isVideo)
         if let album = albums.first(where: { $0.localIdentifier == model.browse.albumID }) {
