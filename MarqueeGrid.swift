@@ -45,7 +45,7 @@ struct MarqueeGrid<Cell: View>: View {
     @State private var start: CGPoint?
     @State private var box: CGRect?
     @StateObject private var scroller = EdgeScroller()
-    private let padding: CGFloat = 10
+    private let padding: CGFloat = 20   // 留白也能起拖，太窄會不好抓
 
     var body: some View {
         GeometryReader { area in
@@ -56,12 +56,12 @@ struct MarqueeGrid<Cell: View>: View {
                           alignment: .leading, spacing: GridLayout.spacing) {
                     ForEach(0..<count, id: \.self) { cell($0, layout.side) }
                 }
-                .frame(maxWidth: .infinity, minHeight: max(area.size.height - padding * 2, 0), alignment: .topLeading)
+                .padding(padding)
+                .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
                 .background(ScrollMarker(scroller: scroller))
                 .overlay(marquee, alignment: .topLeading)
                 .contentShape(Rectangle())
                 .gesture(drag(layout))
-                .padding(padding)
             }
         }
         .onDisappear { finish() }
@@ -91,20 +91,23 @@ struct MarqueeGrid<Cell: View>: View {
             .onEnded { value in
                 if box != nil {
                     extend(to: value.location, layout)
-                } else if let index = layout.index(at: value.location, count: count),
-                          index == layout.index(at: value.startLocation, count: count) {   // 手稍微滑動仍算點擊
+                } else if let index = layout.index(at: inGrid(value.location), count: count),
+                          index == layout.index(at: inGrid(value.startLocation), count: count) {   // 手稍微滑動仍算點擊
                     onClick(index)
                 }
                 finish()
             }
     }
 
+    /// 手勢座標包含外圍留白，換算成格子的座標
+    private func inGrid(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x - padding, y: point.y - padding) }
+
     private func extend(to point: CGPoint, _ layout: GridLayout) {
         guard let start = start else { return }
         let rect = CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
                           width: abs(start.x - point.x), height: abs(start.y - point.y))
         box = rect
-        onDrag(layout.indices(in: rect, count: count))
+        onDrag(layout.indices(in: rect.offsetBy(dx: -padding, dy: -padding), count: count))
     }
 
     private func finish() {
