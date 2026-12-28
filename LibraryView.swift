@@ -107,7 +107,8 @@ final class LibraryModel: ObservableObject {
         didSet {
             save(edited.rawValue, "edited")
             guard edited != .skip, !isLocked else { return }
-            for item in items { if case .skipped(LibraryRules.editedReason) = item.status { change(item.id) { $0.status = .waiting } } }
+            let reason = isVideo ? LibraryRules.editedVideoReason : LibraryRules.editedReason
+            for item in items { if case .skipped(reason) = item.status { change(item.id) { $0.status = .waiting } } }
         }
     }
     @Published var compressLiveMovie: Bool { didSet { save(compressLiveMovie, "liveMovie") } }
@@ -262,7 +263,7 @@ final class LibraryModel: ObservableObject {
         let temp = FileManager.default.temporaryDirectory   // 實際輸出位置由流程逐項指定
         if isVideo {
             return .video(ConvertSettings(speed: speed, targetBytes: targetBytes, skipIfLarger: skipIfLarger, size: size, codec: codec,
-                                          crf: Int(crf), outputDir: temp, suffix: cleanFileSuffix(suffix)))
+                                          crf: Int(crf), outputDir: temp, suffix: cleanFileSuffix(suffix)), edited: edited == .skip ? .skip : .flatten)
         }
         return .image(ImageSettings(format: format, sizeMode: sizeMode, sizeValue: value, quality: quality / 100,
                                     skipIfLarger: skipIfLarger, outputDir: temp, suffix: cleanFileSuffix(suffix)),
@@ -371,7 +372,7 @@ final class LibraryModel: ObservableObject {
         let edited = records.filter { $0.editSignature != nil && !$0.keepsEdits }.count
         let kept = records.filter { $0.keepsEdits }.count
         if kept > 0 { lines.insert("其中 \(kept) 張保留了編輯紀錄（實驗功能）：請確定已在「照片」試過新檔可以「回復」。", at: 0) }
-        if edited > 0 { lines.insert("其中 \(edited) 張是編輯過的照片：新檔是目前的樣子，刪除舊檔後無法再回復原始照片。", at: 0) }
+        if edited > 0 { lines.insert("其中 \(edited) \(unit)編輯過：新檔是目前的樣子，刪除舊檔後無法再回復成原始檔。", at: 0) }
         if warned > 0 { lines.insert("其中 \(warned) \(unit)有資訊損失，請先看過清單上的橘色說明。", at: 0) }
         alert.informativeText = lines.joined(separator: "\n\n")
         alert.addButton(withTitle: "取消")
@@ -959,11 +960,21 @@ struct LibrarySettingsPanel: View {
                 Text("實驗功能：請先用一張不重要的照片，到「照片」試試新檔能不能「回復」").font(.caption).foregroundColor(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            hint("舊檔不會預先勾選刪除。RAW、連拍和編輯過的影片一律略過")
+            hint("舊檔不會預先勾選刪除。RAW 和連拍一律略過")
         }
     }
 
     @ViewBuilder private var videoSettings: some View {
+        section("編輯過的影片") {
+            Picker("", selection: $model.edited) { ForEach([EditedMode.skip, .flatten]) { Text($0.label).tag($0) } }.labelsHidden()
+            if model.edited == .skip {
+                hint("剪輯、裁切、調色或套過濾鏡的影片會略過，原檔不動")
+            } else {
+                hint("• 會保留：現在看到的樣子")
+                hint("• 會失去：剪掉的片段；刪除舊檔後，無法回復成原始檔")
+                hint("舊檔不會預先勾選刪除。慢動作、電影效果、空間影片仍會略過")
+            }
+        }
         section("尺寸") {
             Picker("", selection: $model.size) { ForEach(SizeOption.allCases) { Text($0.label).tag($0) } }.labelsHidden()
             hint("以短邊計算，較小的影片不會被放大")

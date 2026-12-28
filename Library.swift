@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 // MARK: - 資料
 
-/// 編輯過的照片（濾鏡、自動校正、裁切、人像）要怎麼處理
+/// 編輯過的項目（濾鏡、自動校正、裁切、剪輯、人像）要怎麼處理；影片只提供 skip 和 flatten
 enum EditedMode: String, CaseIterable, Identifiable {
     case skip, flatten, keep
     var id: String { rawValue }
@@ -22,22 +22,23 @@ enum EditedMode: String, CaseIterable, Identifiable {
 
 enum LibraryJob {
     case image(ImageSettings, compressLiveMovie: Bool, edited: EditedMode)
-    case video(ConvertSettings)
+    case video(ConvertSettings, edited: EditedMode)
 
     var skipIfLarger: Bool {
         switch self {
         case .image(let settings, _, _): return settings.skipIfLarger
-        case .video(let settings): return settings.skipIfLarger
+        case .video(let settings, _): return settings.skipIfLarger
         }
     }
     var edited: EditedMode {
-        if case .image(_, _, let value) = self { return value }
-        return .skip
+        switch self {
+        case .image(_, _, let value), .video(_, let value): return value
+        }
     }
     var suffix: String {
         switch self {
         case .image(let settings, _, _): return settings.suffix
-        case .video(let settings): return settings.suffix
+        case .video(let settings, _): return settings.suffix
         }
     }
 }
@@ -115,8 +116,8 @@ enum LibraryRules {
     /// 播放方式的暫時標記，不影響內容
     static let ignoredSubtypes: UInt = 1 << 16
 
-    /// 不能處理時回傳原因。只放行已知的資源組合，其他一律略過。
     static let editedReason = "編輯過的照片（含濾鏡、自動校正、人像等效果）。要壓縮請到右側「編輯過的照片」選擇處理方式"
+    static let editedVideoReason = "編輯過的影片（含剪輯、濾鏡等）。要壓縮請到右側「編輯過的影片」選擇處理方式"
     private static let editTypes: Set<PHAssetResourceType> = [.adjustmentData, .fullSizePhoto, .fullSizeVideo, .adjustmentBasePhoto,
                                                              .fullSizePairedVideo, .adjustmentBasePairedVideo, .adjustmentBaseVideo]
 
@@ -137,6 +138,13 @@ enum LibraryRules {
         return nil
     }
 
+    /// 編輯過的影片要有系統產生好的成品檔才能處理
+    static func editedVideoProblem(_ types: Set<PHAssetResourceType>) -> String? {
+        guard types.isSubset(of: editTypes.union([.video])) else { return "檔案組成特殊，先略過" }
+        return types.contains(.fullSizeVideo) ? nil : "編輯過，但讀不到編輯後的成品影片"
+    }
+
+    /// 不能處理時回傳原因。只放行已知的資源組合，其他一律略過。
     static func skipReason(_ asset: PHAsset, _ resources: [PHAssetResource], edited mode: EditedMode = .skip) -> String? {
         if asset.sourceType != .typeUserLibrary { return "來自共享相簿或同步裝置，不是圖庫裡的原檔" }
         if asset.representsBurst || asset.burstIdentifier != nil { return "連拍照片，先略過" }
@@ -145,8 +153,12 @@ enum LibraryRules {
             return "RAW 照片，先略過"
         }
         let edited = isEdited(types), isLive = asset.mediaSubtypes.contains(.photoLive)
-        if edited {
-            if asset.mediaType != .image { return "編輯過的影片（含慢動作等效果），先略過" }
+        // 慢動作本身就帶有調整紀錄，要先判斷，才不會建議使用者去開沒有用的選項
+        if asset.mediaSubtypes.contains(.videoHighFrameRate) { return "慢動作影片，壓縮會失去慢動作效果" }
+        if edited && asset.mediaType == .video {
+            if mode == .skip { return editedVideoReason }
+            if let problem = editedVideoProblem(types) { return problem }
+        } else if edited {
             if mode == .skip { return editedReason }
             if asset.playbackStyle != .image && asset.playbackStyle != .livePhoto { return "動態效果的照片，壓縮會失去效果" }
             if let problem = editedPhotoProblem(types, isLive: isLive, mode: mode) { return problem }
@@ -155,12 +167,11 @@ enum LibraryRules {
         let bits = asset.mediaSubtypes.rawValue
         if bits & spatial != 0 { return "空間照片或影片，壓縮會失去立體效果" }
         if bits & cinematic != 0 { return "電影效果影片，壓縮會失去景深資料" }
-        if asset.mediaSubtypes.contains(.videoHighFrameRate) { return "慢動作影片，壓縮會失去慢動作效果" }
 
         let allowed: [Set<PHAssetResourceType>]
         switch asset.mediaType {
         case .image: allowed = edited ? [types] : isLive ? [[.photo, .pairedVideo]] : [[.photo]]
-        case .video: allowed = [[.video]]
+        case .video: allowed = edited ? [types] : [[.video]]
         default: return "不支援的類型"
         }
         guard allowed.contains(types), resources.count == types.count else { return "檔案組成特殊或讀不到，先略過" }
@@ -260,8 +271,9 @@ enum LibraryPipeline {
             visibleBytes = Converter.fileSize(photo) + (clip.map(Converter.fileSize) ?? 0)
             compressed = try compressImage(photo, movie: clip, settings: settings, turns: turns,
                                            compressMovie: compressLiveMovie, output: output, runner: runner) { stage("壓縮", $0) }
-        case .video(let settings):
-            guard let movie = sources[.video] else { throw Failure("讀不到影片原檔") }
+        case .video(let settings, _):
+            // 編輯過的影片改用成品檔，否則寫回後會變回剪輯前的樣子
+            guard let movie = sources[signature == nil ? .video : .fullSizeVideo] else { throw Failure("讀不到影片原檔") }
             visibleBytes = Converter.fileSize(movie)
             compressed = try compressVideo(movie, settings: settings, output: output, runner: runner) { stage("壓縮", $0) }
         }
@@ -270,7 +282,7 @@ enum LibraryPipeline {
         case .skipped(let reason): return .skipped(reason)
         case .ready(let value): package = value
         }
-        if signature != nil && job.edited != .keep { package.warnings = editedWarnings(sources, package) + package.warnings }
+        if signature != nil && job.edited != .keep { package.warnings = editedWarnings(sources, package, runner) + package.warnings }
 
         let oldBytes = sources.values.reduce(Int64(0)) { $0 + Converter.fileSize($1) }
         if asset.mediaSubtypes.contains(.photoScreenshot), let photo = package.files.first?.url, !sources.values.contains(photo),
@@ -382,7 +394,8 @@ enum LibraryPipeline {
     /// 沒編輯過是 nil；編輯內容一變，指紋就會變
     private static func editSignature(_ resources: [PHAssetResource]) throws -> String? {
         guard LibraryRules.isEdited(Set(resources.map { $0.type })) else { return nil }
-        guard let source = resources.first(where: { $0.type == .adjustmentData }) ?? resources.first(where: { $0.type == .fullSizePhoto })
+        guard let source = resources.first(where: { $0.type == .adjustmentData })
+                ?? resources.first(where: { $0.type == .fullSizePhoto || $0.type == .fullSizeVideo })
         else { throw Failure("讀不到編輯紀錄") }
         return try hash(source)
     }
@@ -441,14 +454,22 @@ enum LibraryPipeline {
         return copy
     }
 
-    private static func editedWarnings(_ sources: [PHAssetResourceType: URL], _ package: Package) -> [String] {
-        var warnings = ["以編輯後的樣子寫回；刪除舊檔後，無法再回復原始照片"]
+    static func editedWarnings(_ sources: [PHAssetResourceType: URL], _ package: Package, _ runner: Runner) -> [String] {
+        var warnings = ["以編輯後的樣子寫回；刪除舊檔後，無法再回復成原始檔"]
         if sources[.pairedVideo] != nil && package.files.count == 1 { warnings.append("已關閉的原況短片不會保留") }
+        // 系統產生成品時就可能丟掉一些資料，跟編輯前的原檔比對後列出來
+        var checks: [Check] = []
         if let original = sources[.photo], let old = try? ImageInfo(original), let new = try? ImageInfo(package.files[0].url) {
-            // 系統產生成品時就可能丟掉一些資料，跟編輯前的原圖比對後列出來
-            let lost = ImageConverter.compare(old, new).filter { $0.state == .lost && $0.name != "色彩" && $0.name != "原況" }.map { $0.name }
-            if !lost.isEmpty { warnings.append("跟編輯前的原圖相比，少了或改變了：\(lost.joined(separator: "、"))") }
+            checks = ImageConverter.compare(old, new).filter { $0.name != "色彩" && $0.name != "原況" }
+        } else if let original = sources[.video], let old = try? Metadata.read(original, runner),
+                  let new = try? Metadata.read(package.files[0].url, runner) {
+            checks = Converter.compare(old, new)
+            if (try? sameHDR(original, package.files[0].url, runner)) == false {
+                checks.append(Check(name: "HDR", state: .lost, detail: ""))
+            }
         }
+        let lost = checks.filter { $0.state == .lost }.map { $0.name }
+        if !lost.isEmpty { warnings.append("跟編輯前的原檔相比，少了或改變了：\(lost.joined(separator: "、"))") }
         return warnings
     }
 

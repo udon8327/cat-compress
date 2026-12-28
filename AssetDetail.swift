@@ -39,7 +39,7 @@ final class AssetDetail: ObservableObject {
                 if !albums.isEmpty { self.rows.append(Row(name: "相簿", value: albums.joined(separator: "、"))) }
                 self.note = reason.map { "壓縮時會略過：\($0)" }
                     ?? (!edited ? nil : mode == .keep ? "編輯過：會連同編輯紀錄一起壓縮（實驗）"
-                                                    : "編輯過：會以目前的樣子壓縮，刪除舊檔後無法再回復原始照片")
+                                                    : "編輯過：會以目前的樣子壓縮，刪除舊檔後無法再回復成原始檔")
             }
             var extra: [Row]
             do {
