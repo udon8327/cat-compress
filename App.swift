@@ -80,16 +80,6 @@ final class Model: ObservableObject {
 
     var cleanSuffix: String { cleanFileSuffix(suffix) }
 
-    var qualityLabel: String {
-        switch Int(crf) {
-        case ..<23: return "畫質優先"
-        case 23..<27: return "高畫質"
-        case 27..<30: return "平衡"
-        case 30..<33: return "檔案較小"
-        default: return "檔案最小"
-        }
-    }
-
     // MARK: 加入檔案
 
     @discardableResult
@@ -705,6 +695,50 @@ struct CheckLabel: View {
     }
 }
 
+/// 影片的壓縮率；往右畫質越好，跟圖片的畫質滑桿方向一致
+struct CRFSlider: View {
+    @Binding var crf: Double
+    private static let range = 18.0...36.0
+
+    private var label: String {
+        switch Int(crf) {
+        case ..<23: return "畫質優先"
+        case 23..<27: return "高畫質"
+        case 27..<30: return "平衡"
+        case 30..<33: return "檔案較小"
+        default: return "檔案最小"
+        }
+    }
+
+    var body: some View {
+        let sum = CRFSlider.range.lowerBound + CRFSlider.range.upperBound
+        return QualitySlider(value: Binding(get: { sum - crf }, set: { crf = sum - $0 }), range: CRFSlider.range, step: 1,
+                             label: "\(label)（CRF \(Int(crf))）")
+    }
+}
+
+struct QualitySlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let label: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Slider(value: $value, in: range, step: step)
+            HStack {
+                Text("檔案小")
+                Spacer()
+                Text(label)
+                Spacer()
+                Text("畫質好")
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+        }
+    }
+}
+
 struct SettingsPanel: View {
     @ObservedObject var model: Model
 
@@ -727,28 +761,28 @@ struct SettingsPanel: View {
                         .textFieldStyle(RoundedBorderTextFieldStyle())
                     hint("例如 IMG_2108\(model.cleanSuffix).mov")
                 }
-                section("尺寸") {
-                    Picker("", selection: $model.size) {
-                        ForEach(SizeOption.allCases) { Text($0.label).tag($0) }
-                    }.labelsHidden()
-                    hint("以短邊計算，較小的影片不會被放大")
-                }
                 section("編碼") {
                     Picker("", selection: $model.codec) {
                         ForEach(CodecOption.allCases) { Text($0.label).tag($0) }
                     }.labelsHidden()
                 }
-                section("速度") {
-                    Picker("", selection: $model.speed) {
-                        ForEach(SpeedOption.allCases) { Text($0.label).tag($0) }
-                    }.labelsHidden().pickerStyle(SegmentedPickerStyle())
-                    hint(model.speed == .small ? "檔案最小，但比較慢" : "用 Mac 的硬體編碼，同畫質下檔案較大")
+                section("尺寸（等比例）") {
+                    Picker("", selection: $model.size) {
+                        ForEach(SizeOption.allCases) { Text($0.label).tag($0) }
+                    }.labelsHidden()
+                    hint("以短邊計算，較小的影片不會被放大")
                 }
                 section("壓縮方式") {
                     Picker("", selection: $model.rateMode) {
                         ForEach(RateOption.allCases) { Text($0.label).tag($0) }
                     }.labelsHidden().pickerStyle(SegmentedPickerStyle())
                     if model.rateMode == .quality { qualityControl } else { targetControl }
+                }
+                section("速度") {
+                    Picker("", selection: $model.speed) {
+                        ForEach(SpeedOption.allCases) { Text($0.label).tag($0) }
+                    }.labelsHidden().pickerStyle(SegmentedPickerStyle())
+                    hint(model.speed == .small ? "檔案最小，但比較慢" : "用 Mac 的硬體編碼，同畫質下檔案較大")
                 }
                 Toggle("容量沒有變小就不輸出", isOn: $model.skipIfLarger)
                 }
@@ -761,18 +795,7 @@ struct SettingsPanel: View {
         .padding(16)
     }
 
-    private var qualityControl: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Slider(value: $model.crf, in: 18...36, step: 1)
-            HStack {
-                hint("畫質好")
-                Spacer()
-                hint("\(model.qualityLabel)（CRF \(Int(model.crf))）")
-                Spacer()
-                hint("檔案小")
-            }
-        }
-    }
+    private var qualityControl: some View { CRFSlider(crf: $model.crf) }
 
     private var targetControl: some View {
         VStack(alignment: .leading, spacing: 4) {

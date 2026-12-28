@@ -417,14 +417,7 @@ struct ImageSettingsPanel: View {
                         hint("單張請用清單右邊的旋轉按鈕")
                     }
                     section("畫質") {
-                        Slider(value: $model.quality, in: 30...100, step: 5)
-                        HStack {
-                            hint("檔案小")
-                            Spacer()
-                            hint("\(Int(model.quality))")
-                            Spacer()
-                            hint("畫質好")
-                        }
+                        QualitySlider(value: $model.quality, range: 30...100, step: 5, label: "\(Int(model.quality))")
                         if model.format == .same || model.format.isLossless { hint("PNG、TIFF 是無損格式，不受畫質影響") }
                     }
                     VStack(alignment: .leading, spacing: 4) {

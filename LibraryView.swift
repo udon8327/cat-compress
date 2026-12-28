@@ -895,11 +895,11 @@ struct LibrarySettingsPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if model.isVideo { videoSettings } else { imageSettings }
                     section("檔名結尾") {
                         TextField("不加", text: $model.suffix).textFieldStyle(RoundedBorderTextFieldStyle())
                         hint("加在圖庫的原始檔名後面，例如 IMG_2108\(cleanFileSuffix(model.suffix))")
                     }
+                    if model.isVideo { videoSettings } else { imageSettings }
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle("容量沒有變小就不寫回", isOn: $model.skipIfLarger)
                         hint(model.isVideo ? "關掉後，換編碼時變大也會寫回" : "關掉後，換格式或轉向時變大也會寫回；HEIC 轉 JPEG、PNG 通常會變大")
@@ -950,8 +950,8 @@ struct LibrarySettingsPanel: View {
             hint("單張請用清單右邊的旋轉按鈕；原況照片不支援轉向")
         }
         section("畫質") {
-            Slider(value: $model.quality, in: 30...100, step: 5)
-            hint("\(Int(model.quality))，越高畫質越好、檔案越大")
+            QualitySlider(value: $model.quality, range: 30...100, step: 5, label: "\(Int(model.quality))")
+            if model.format == .same || model.format.isLossless { hint("PNG、TIFF 是無損格式，不受畫質影響") }
         }
         Toggle("原況照片的短片也壓縮", isOn: $model.compressLiveMovie)
         section("編輯過的照片") {
@@ -975,33 +975,18 @@ struct LibrarySettingsPanel: View {
     }
 
     @ViewBuilder private var videoSettings: some View {
-        section("編輯過的影片") {
-            Picker("", selection: $model.edited) { ForEach([EditedMode.skip, .flatten]) { Text($0.label).tag($0) } }.labelsHidden()
-            if model.edited == .skip {
-                hint("剪輯、裁切、調色或套過濾鏡的影片會略過，原檔不動")
-            } else {
-                hint("• 會保留：現在看到的樣子")
-                hint("• 會失去：剪掉的片段；刪除舊檔後，無法回復成原始檔")
-                hint("舊檔不會預先勾選刪除。慢動作、電影效果、空間影片仍會略過")
-            }
-        }
-        section("尺寸") {
-            Picker("", selection: $model.size) { ForEach(SizeOption.allCases) { Text($0.label).tag($0) } }.labelsHidden()
-            hint("以短邊計算，較小的影片不會被放大")
-        }
         section("編碼") {
             Picker("", selection: $model.codec) { ForEach(CodecOption.allCases) { Text($0.label).tag($0) } }.labelsHidden()
         }
-        section("速度") {
-            Picker("", selection: $model.speed) { ForEach(SpeedOption.allCases) { Text($0.label).tag($0) } }
-                .labelsHidden().pickerStyle(SegmentedPickerStyle())
+        section("尺寸（等比例）") {
+            Picker("", selection: $model.size) { ForEach(SizeOption.allCases) { Text($0.label).tag($0) } }.labelsHidden()
+            hint("以短邊計算，較小的影片不會被放大")
         }
         section("壓縮方式") {
             Picker("", selection: $model.rateMode) { ForEach(RateOption.allCases) { Text($0.label).tag($0) } }
                 .labelsHidden().pickerStyle(SegmentedPickerStyle())
             if model.rateMode == .quality {
-                Slider(value: $model.crf, in: 18...36, step: 1)
-                hint("CRF \(Int(model.crf))，越低畫質越好、檔案越大")
+                CRFSlider(crf: $model.crf)
             } else {
                 HStack {
                     Text("每支不超過")
@@ -1013,6 +998,21 @@ struct LibrarySettingsPanel: View {
                 } else {
                     Text("請輸入 0.1～100000 的數字").font(.caption).foregroundColor(.red)
                 }
+            }
+        }
+        section("速度") {
+            Picker("", selection: $model.speed) { ForEach(SpeedOption.allCases) { Text($0.label).tag($0) } }
+                .labelsHidden().pickerStyle(SegmentedPickerStyle())
+            hint(model.speed == .small ? "檔案最小，但比較慢" : "用 Mac 的硬體編碼，同畫質下檔案較大")
+        }
+        section("編輯過的影片") {
+            Picker("", selection: $model.edited) { ForEach([EditedMode.skip, .flatten]) { Text($0.label).tag($0) } }.labelsHidden()
+            if model.edited == .skip {
+                hint("剪輯、裁切、調色或套過濾鏡的影片會略過，原檔不動")
+            } else {
+                hint("• 會保留：現在看到的樣子")
+                hint("• 會失去：剪掉的片段；刪除舊檔後，無法回復成原始檔")
+                hint("舊檔不會預先勾選刪除。慢動作、電影效果、空間影片仍會略過")
             }
         }
     }
